@@ -1,6 +1,9 @@
 <!--
  コード修正時には変更履歴を更新すること！
  * === 変更履歴 ===
+ * [v70]
+  *   - 同期改善 
+ 
  * [v69]
  *   - iOSでテキスト入力欄をフォーカスすると画面が自動拡大され、
  *     フォーカスを外しても拡大率が戻らない問題を修正
@@ -74,12 +77,12 @@
     gtag('config', 'G-6HLK2HC7W5');
   </script>
   <script type="text/javascript">
-    (function(c,l,a,r,i,t,y){
-        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
-        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
-        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
-    })(window, document, "clarity", "script", "wynoov7x53");
- </script>
+      (function(c,l,a,r,i,t,y){
+          c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+          t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+          y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+      })(window, document, "clarity", "script", "wynoov7x53");
+  </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>つづける</title>
@@ -1108,8 +1111,10 @@ async function gasSend1(){
   if(!getGasUrl()){setSyncDot('off');return false;}
   if(_isSyncing)return false;
   _isSyncing=true;setSyncDot('syncing');
+  const _syncGid=getCurrentGroupId(); // 同期開始時のグループを記録（切替検知用）
   try{
     const remote=await remoteLoad();
+    if(getCurrentGroupId()!==_syncGid){setSyncDot('off');return false;} // 通信中にグループが切り替わったため中断（データ混在防止）
     const local=JSON.parse(JSON.stringify(getCache()));
     const cg=getCurrentGroup();
     const curUid=local.currentUserId;
@@ -1164,8 +1169,10 @@ async function gasSend2(){
   if(!getGasUrl()){setSyncDot('off');return false;}
   if(_isSyncing)return false;
   _isSyncing=true;setSyncDot('syncing');
+  const _syncGid=getCurrentGroupId(); // 同期開始時のグループを記録（切替検知用）
   try{
     const remote=await remoteLoad();
+    if(getCurrentGroupId()!==_syncGid){setSyncDot('off');return false;} // 通信中にグループが切り替わったため中断（データ混在防止）
     const local=JSON.parse(JSON.stringify(getCache()));
     const cg=getCurrentGroup();
     const curUid=local.currentUserId;
@@ -1211,12 +1218,14 @@ async function gasReceive1(silent=false){
   }
   _isSyncing=true;
   if(!silent)setSyncDot('syncing');
+  const _syncGid=getCurrentGroupId(); // 同期開始時のグループを記録（切替検知用）
   try{
     const remote=await remoteLoad();
     if(!remote){
       if(!silent){setSyncDot('err');showToast('❌ GASからデータを取得できませんでした');}
       return false;
     }
+    if(getCurrentGroupId()!==_syncGid){setSyncDot('off');return false;} // 通信中にグループが切り替わったため中断（データ混在防止）
     const local=JSON.parse(JSON.stringify(getCache()));
     // deletedUsersはローカルのみ（GASのdeleted情報は使わない）
     const localDeleted=local.deletedUsers||[];
@@ -1282,9 +1291,11 @@ async function gasReceive2(){
   if(!getGasUrl()){setSyncDot('off');return false;}
   if(_isSyncing){showToast('⏳ 前の同期が完了してから再試行してください');return false;}
   _isSyncing=true;setSyncDot('syncing');
+  const _syncGid=getCurrentGroupId(); // 同期開始時のグループを記録（切替検知用）
   try{
     const remote=await remoteLoad();
     if(!remote){setSyncDot('err');showToast('❌ GASからデータを取得できませんでした');return false;}
+    if(getCurrentGroupId()!==_syncGid){setSyncDot('off');return false;} // 通信中にグループが切り替わったため中断（データ混在防止）
     const cg=getCurrentGroup();
     // グループ名をリモートから反映
     if(remote.groupName&&cg){
