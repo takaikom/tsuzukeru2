@@ -1,6 +1,13 @@
 <!--
  コード修正時には変更履歴を更新すること！
  * === 変更履歴 ===
+ * [v71]
+ *   - 習慣リスト画面の「今日の進捗」と「習慣リスト」の間の余白を左右スワイプして
+ *     過去日の入力画面に切り替えられるように追加（右スワイプ＝前日、左スワイプ＝翌日。今日より先は不可）
+ *     - 余白の高さ・リスト位置は変更なし（既存の余白領域のタッチだけを判定）
+ *     - 過去表示中は日付が橙色で「◀ 過去の入力」と表示、進捗ラベルも日付表示に変更
+ *     - チェック・進捗は表示中の日付(viewDate)に対して動作
+ *
  * [v70]
   *   - 同期改善 
  
@@ -625,7 +632,7 @@
       <div class="user-tabs" id="user-tabs"></div>
     </div>
     <div class="progress-sticky" style="max-width:480px;margin:0 auto;">
-      <div style="font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--text3);margin-bottom:6px;">今日の進捗</div>
+      <div style="font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--text3);margin-bottom:6px;" id="progress-title">今日の進捗</div>
       <div class="progress-bar-wrap">
         <div class="progress-row">
           <span class="progress-label" id="progress-text">0 / 0 完了</span>
@@ -956,6 +963,7 @@ function setEditLock(val){
 function localDateStr(d){const dt=d||new Date();return dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0');}
 function localDateOffset(n){const d=new Date();d.setDate(d.getDate()-n);return localDateStr(d);}
 const TODAY=localDateStr();
+let viewDate=TODAY; // 習慣リストで表示・入力中の日付（余白スワイプで過去へ）
 
 let calHabitIdx=0,calYear=new Date().getFullYear(),calMonth=new Date().getMonth();
 let confettiActive=false;
@@ -2029,10 +2037,14 @@ function render(){
   // ロック状態をユーザーごとに更新
   setEditLock(isEditLocked());
   const {habits}=getUserData();
-  const now=new Date();const wd=['日','月','火','水','木','金','土'][now.getDay()];
-  document.getElementById('date-display').textContent=`${now.getFullYear()}年${now.getMonth()+1}月${now.getDate()}日（${wd}）`;
+  const isPast=viewDate!==TODAY;
+  const now=isPast?new Date(viewDate+'T00:00:00'):new Date();const wd=['日','月','火','水','木','金','土'][now.getDay()];
+  const dd=document.getElementById('date-display');
+  dd.textContent=`${now.getFullYear()}年${now.getMonth()+1}月${now.getDate()}日（${wd}）${isPast?'　◀ 過去の入力':''}`;
+  dd.style.color=isPast?'var(--amber)':'';
+  document.getElementById('progress-title').textContent=isPast?`${now.getMonth()+1}/${now.getDate()}の進捗`:'今日の進捗';
   const mainHabits=habits.filter(h=>h.type==='daily');
-  const total=mainHabits.length,done=mainHabits.filter(h=>(h.logs||{})[TODAY]).length;
+  const total=mainHabits.length,done=mainHabits.filter(h=>(h.logs||{})[viewDate]).length;
   const isPerfect=total>0&&done===total;
   document.getElementById('progress-text').textContent=`${done} / ${total} 完了`;
   const pct=total?Math.round(done/total*100):0;
@@ -2040,7 +2052,7 @@ function render(){
   const fill=document.getElementById('bar-fill');
   fill.style.width=total?pct+'%':'0%';fill.classList.toggle('done',isPerfect);
   const perfectRow=document.getElementById('perfect-row');
-  if(isPerfect){
+  if(isPerfect&&!isPast){
     const ps=getPerfectStreak(mainHabits);
     document.getElementById('perfect-msg').textContent='今日の全習慣を達成！ 🎉';
     document.getElementById('perfect-streak').textContent=ps>1?`${ps}日連続パーフェクト達成中！`:'今日もパーフェクト！';
@@ -2121,7 +2133,7 @@ function render(){
     const idx=habits.indexOf(habit);
     // goal タイプは進捗エリアに表示するため、習慣リストには表示しない
     if(habit.type==='goal')return;
-    const checkedToday=!!(habit.logs||{})[TODAY];
+    const checkedToday=!!(habit.logs||{})[viewDate];
     const type=habit.type||'daily';
     const isQuit=type==='quit';
     const isOccasional=type==='occasional';
@@ -2186,7 +2198,7 @@ function render(){
         <div class="drag-handle" title="ドラッグして並び替え">⠿</div>
         <div class="check-box"><svg class="check-mark" viewBox="0 0 12 9"><path d="M1 4.5L4.5 8L11 1"/></svg></div>
         <div class="habit-name-wrap">
-          <span class="habit-name">${escHtml(habit.name)}${tagHtml}</span>${(habit.showMemo&&getActiveMemo(habit,TODAY))?`<span class="habit-name-sub">（${escHtml(getActiveMemo(habit,TODAY))}）</span>`:''}
+          <span class="habit-name">${escHtml(habit.name)}${tagHtml}</span>${(habit.showMemo&&getActiveMemo(habit,viewDate))?`<span class="habit-name-sub">（${escHtml(getActiveMemo(habit,viewDate))}）</span>`:''}
         </div>
         <div class="card-actions">
           <button class="habit-hover-del" data-idx="${idx}" title="削除">✕</button>
@@ -2218,7 +2230,7 @@ function render(){
       if(e._dayMemoHandled)return;
       const a=getCache();const u=a.users.find(u=>u.id===a.currentUserId);
       const h=u.habits[idx];if(!h.logs)h.logs={};
-      h.logs[TODAY]?delete h.logs[TODAY]:(h.logs[TODAY]=true);
+      h.logs[viewDate]?delete h.logs[viewDate]:(h.logs[viewDate]=true);
       setCache(a);render();await saveData();
     });
 
@@ -2353,6 +2365,36 @@ function initHabitSwipe(card,delBg,idx){
     }
   },{passive:true});
 }
+
+// ── 余白スワイプで過去日付へ（v71）──
+(function initDaySwipe(){
+  let sx=0,sy=0,active=false;
+  function shiftViewDate(n){
+    const d=new Date(viewDate+'T00:00:00');d.setDate(d.getDate()+n);
+    const next=localDateStr(d);
+    if(next>TODAY)return; // 今日より先は不可
+    viewDate=next;render();
+    const list=document.getElementById('habit-list');
+    if(list.animate)list.animate([{transform:`translateX(${-n*40}px)`,opacity:.3},{transform:'none',opacity:1}],{duration:180,easing:'ease-out'});
+  }
+  document.addEventListener('touchstart',e=>{
+    active=false;
+    if(!document.getElementById('screen-list').classList.contains('active'))return;
+    if(e.touches.length!==1)return;
+    const tg=e.target;
+    if(!tg.closest('.progress-sticky,.main')||tg.closest('.progress-bar-wrap,#habit-list,button,input,textarea'))return;
+    const bar=document.querySelector('.progress-bar-wrap'),list=document.getElementById('habit-list');
+    const y=e.touches[0].clientY;
+    if(y<bar.getBoundingClientRect().bottom||y>list.getBoundingClientRect().top)return; // 進捗と習慣リストの間の余白のみ
+    sx=e.touches[0].clientX;sy=y;active=true;
+  },{passive:true});
+  document.addEventListener('touchend',e=>{
+    if(!active)return;active=false;
+    const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;
+    if(Math.abs(dx)<50||Math.abs(dx)<Math.abs(dy)*1.5)return;
+    shiftViewDate(dx>0?-1:1); // 右スワイプ＝前日、左スワイプ＝翌日
+  },{passive:true});
+})();
 
 // ── DRAG & DROP ──
 function initDrag(handle,card,list){
